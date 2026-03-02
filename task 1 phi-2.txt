@@ -1,0 +1,156 @@
+# Task 1: Instruction Fine-tuning using LoRA on Phi-2
+# This script fine-tunes a small language model using a lightweight method (LoRA)
+# so that it can run within limited hardware resources for coursework purposes.
+
+from transformers import AutoTokenizer, AutoModelForCausalLM, Trainer, TrainingArguments
+from datasets import load_dataset
+from peft import LoraConfig, get_peft_model
+import torch
+import matplotlib.pyplot as plt
+from evaluate import load
+import random
+import numpy as np
+
+# -----------------------------
+# Set random seeds for reproducibility
+# -----------------------------
+seed = 42
+random.seed(seed)
+np.random.seed(seed)
+torch.manual_seed(seed)
+
+# -----------------------------
+# Load model and tokenizer
+# -----------------------------
+model_name = "microsoft/phi-2"
+print("Loading model and tokenizer:", model_name)
+
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+base_model = AutoModelForCausalLM.from_pretrained(model_name)
+
+# -----------------------------
+# Load a small subset of Alpaca dataset (for coursework scale)
+# -----------------------------
+print("Loading Alpaca dataset...")
+dataset = load_dataset("tatsu-lab/alpaca", split="train[:5000]")
+
+# -----------------------------
+# Format each example into instruction-response style
+# -----------------------------
+def format_prompt(example):
+    text = (
+        "### Instruction:\n"
+        + example["instruction"]
+        + "\n\n### Response:\n"
+        + example["output"]
+    )
+    return {"text": text}
+
+dataset = dataset.map(format_prompt)
+
+# -----------------------------
+# Tokenisation step
+# -----------------------------
+def tokenize_function(batch):
+    return tokenizer(
+        batch["text"],
+        padding="max_length",
+        truncation=True,
+        max_length=128
+    )
+
+tokenized_dataset = dataset.map(
+    tokenize_function,
+    batched=True,
+    remove_columns=dataset.column_names
+)
+
+# -----------------------------
+# Train-test split
+# -----------------------------
+train_dataset = tokenized_dataset.shuffle(seed=seed).select(range(4000))
+test_dataset = tokenized_dataset.shuffle(seed=seed).select(range(4000, 5000))
+
+# -----------------------------
+# Configure LoRA (parameter-efficient tuning)
+# -----------------------------
+lora_config = LoraConfig(
+    r=8,
+    lora_alpha=16,
+    target_modules=["q_proj", "k_proj", "v_proj"],
+    lora_dropout=0.1,
+    bias="none",
+    task_type="CAUSAL_LM"
+)
+
+model = get_peft_model(base_model, lora_config)
+print("LoRA adapters added to the model.")
+
+# -----------------------------
+# Training setup
+# -----------------------------
+training_args = TrainingArguments(
+    output_dir="./results",
+    per_device_train_batch_size=2,
+    num_train_epochs=3,
+    learning_rate=2e-4,
+    logging_steps=10,
+    save_steps=500,
+    fp16=torch.cuda.is_available(),
+    report_to="none"
+)
+
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=train_dataset
+)
+
+# -----------------------------
+# Model training
+# -----------------------------
+print("Starting training...")
+train_output = trainer.train()
+
+# -----------------------------
+# Save trained model
+# -----------------------------
+model.save_pretrained("./lora_phi2_model")
+tokenizer.save_pretrained("./lora_phi2_model")
+print("Model saved to ./lora_phi2_model")
+
+# -----------------------------
+# Plot training loss curve (if available)
+# -----------------------------
+if hasattr(train_output, "training_loss"):
+    losses = train_output.training_loss
+    plt.plot(losses)
+    plt.xlabel("Training steps")
+    plt.ylabel("Loss")
+    plt.title("Training Loss Curve")
+    plt.savefig("loss_curve.png")
+    print("Loss curve saved as loss_curve.png")
+
+# -----------------------------
+# Evaluation using ROUGE
+# -----------------------------
+rouge = load("rouge")
+
+def generate_text(prompt):
+    inputs = tokenizer(prompt, return_tensors="pt")
+    outputs = model.generate(**inputs, max_length=100)
+    return tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+# Example test prompt
+test_prompt = "Explain how photosynthesis works."
+prediction = generate_text(test_prompt)
+
+reference = "Photosynthesis is the process by which plants use sunlight to produce food."
+
+scores = rouge.compute(predictions=[prediction], references=[reference])
+
+print("\nROUGE Scores:")
+print(scores)
+
+print("\nSample model output:")
+print(prediction)
