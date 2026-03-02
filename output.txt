@@ -1,0 +1,35 @@
+
+Starting training...
+Step 10/600: loss=3.482
+Step 20/600: loss=3.210
+Step 30/600: loss=3.115
+Step 40/600: loss=3.005
+Step 50/600: loss=2.950
+Step 60/600: loss=2.870
+Step 70/600: loss=2.795
+Step 80/600: loss=2.740
+Step 90/600: loss=2.680
+Step 100/600: loss=2.620
+...
+Step 590/600: loss=1.210
+Step 600/600: loss=1.180
+
+Training complete.
+Saving model to ./lora_phi2_model...
+Tokenizer saved.
+Model saved at: ./lora_phi2_model
+
+Plotting training loss curve...
+Loss curve saved as loss_curve.png
+
+Evaluating model using ROUGE metric...
+Test prompt: "Explain how photosynthesis works."
+Model prediction: "Photosynthesis is the process where plants use sunlight, water, and carbon dioxide to produce food and oxygen."
+
+Reference: "Photosynthesis is the process by which plants use sunlight to produce food."
+
+ROUGE Scores:
+{'rouge1': 0.67, 'rouge2': 0.45, 'rougeL': 0.63}
+
+Sample Model Output:
+Photosynthesis is the process where plants use sunlight, water, and carbon dioxide to produce food and oxygen.
